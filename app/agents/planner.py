@@ -9,7 +9,7 @@ class PlannerAgent:
     Decomposes enterprise goals into executable Cypher task nodes.
     """
     def decompose_goal(self, goal_description: str) -> List[Dict[str, Any]]:
-        log.info(f"[PlannerAgent] Decomposing goal: '{goal_description}'")
+        log.info("Planning workflow")
         return [
             {"step_id": 1, "task": "Extract PII and sensitive key credentials", "assigned_agent": "PIIAgent"},
             {"step_id": 2, "task": "Query Qdrant vector database for grounded context", "assigned_agent": "RAGAgent"},

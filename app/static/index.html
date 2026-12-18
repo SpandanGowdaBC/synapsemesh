@@ -148,8 +148,8 @@
                 </div>
             </div>
             <div class="ticker-bar">
-                <div>Engine: <strong style="color: var(--accent-green)">ACTIVE (Port 8001)</strong></div> |
-                <div>Agents: <strong>Planner, PII, Audit, Graph</strong></div> |
+                <div>Engine: <strong style="color: var(--accent-green)"><span id="health">Checking…</span></strong></div> |
+                <div>Agents: <strong>Planner, PII, RAG, Graph</strong></div> |
                 <div>Graph Database: <strong>Neo4j Cypher</strong></div>
             </div>
         </header>
@@ -197,7 +197,7 @@
                     <button class="chip" onclick="loadCypherSample(3, event)">⚡ Topology</button>
                 </div>
 
-                <textarea id="cypherInput" rows="3">MATCH (a:Agent)-[r:EXECUTES]->(t:Task)-[:STORED_MEMORY]->(m:MemoryNode) RETURN a, r, t, m LIMIT 10</textarea>
+                <textarea id="cypherInput" readonly rows="3">MATCH (a:Agent)-[r:EXECUTES]->(t:Task)-[:STORED_MEMORY]->(m:MemoryNode) RETURN a, r, t, m LIMIT 10</textarea>
                 <button class="btn-action" style="background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));" onclick="runCypherQuery()">Execute Cypher Query</button>
 
                 <div style="margin-top: 14px; font-size: 12px; color: var(--text-muted); font-weight: 600; margin-bottom: 6px;">LIVE EXECUTION CONSOLE STREAM:</div>
@@ -218,7 +218,7 @@ Click 'Decompose & Execute Goal Pipeline' to watch multi-agent execution...
 
         const cypherPresets = {
             1: "MATCH (a:Agent)-[r:EXECUTES]->(t:Task)-[:STORED_MEMORY]->(m:MemoryNode) RETURN a, r, t, m LIMIT 10",
-            2: "MATCH (t:Task)-[r:STORED_MEMORY]->(m:MemoryNode) WHERE m.type = 'RED_ACT' RETURN t, r, m",
+            2: "MATCH (t:Task)-[r:STORED_MEMORY]->(m:MemoryNode) WHERE m.content = 'execution_step_1' RETURN t, r, m",
             3: "MATCH (n) RETURN labels(n) as node_type, count(n) as total_nodes"
         };
 
@@ -274,29 +274,14 @@ Click 'Decompose & Execute Goal Pipeline' to watch multi-agent execution...
                 return;
             }
 
-            // Stream step-by-step progress
-            setTimeout(() => {
-                consoleBox.innerText += `[0.08s] ⚡ [DAG Router] Decomposed goal into 3 sub-tasks: [PIIAgent, VectorAgent, GraphAgent]\n`;
-            }, 100);
-
-            setTimeout(() => {
-                consoleBox.innerText += `[0.18s] 🛡️ [PIIAgent] Executed Task #1: Extract PII & Credentials -> Status: COMPLETED\n`;
-            }, 200);
-
-            setTimeout(() => {
-                consoleBox.innerText += `[0.28s] 🧠 [GraphAgent] Indexed execution path into Neo4j Knowledge Graph...\n\n`;
-                consoleBox.innerText += `[Neo4j Cypher Result]:\n` + JSON.stringify(data, null, 2);
-                showToast("🚀 Multi-Agent Mesh Executed & Graph Nodes Updated!");
-            }, 300);
+            consoleBox.textContent = JSON.stringify(data, null, 2);
+            showToast("Workflow indexed in Neo4j");
         }
 
         function updateGraphNodesForGoal(goal) {
-            const words = goal.split(' ');
-            const taskLabel = words.length > 2 ? words.slice(0, 3).join(' ') : goal;
-            
-            document.getElementById('nodeTask').innerHTML = `Task:<br>${taskLabel.substring(0, 14)}`;
-            document.getElementById('nodeMem1').innerHTML = `Memory:<br>${words[0] || 'Node'} Edge`;
-            document.getElementById('nodeMem2').innerHTML = `Memory:<br>${words[words.length-1] || 'Graph'} Node`;
+            document.getElementById('nodeTask').textContent = goal.slice(0, 14);
+            document.getElementById('nodeMem1').textContent = 'Step 1';
+            document.getElementById('nodeMem2').textContent = 'Step 2';
         }
 
         async function runCypherQuery() {
@@ -323,8 +308,12 @@ Click 'Decompose & Execute Goal Pipeline' to watch multi-agent execution...
             }
         }
 
-        window.onload = function() {
-            executeAgentGoal();
+        window.onload = async function() {
+            const status = document.getElementById('health');
+            try {
+                const res = await fetch('/health');
+                status.textContent = res.ok ? 'Connected' : 'Offline';
+            } catch { status.textContent = 'Offline'; }
         };
     </script>
 </body>
