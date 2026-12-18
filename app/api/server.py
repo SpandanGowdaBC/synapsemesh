@@ -2,49 +2,48 @@ import os
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import BaseModel, Field
 from app.agents.mesh_coordinator import AgentMeshCoordinator
 
-app = FastAPI(
-    title="SynapseMesh — Multi-Agent Knowledge Graph Service",
-    version="1.0.0"
-)
-
+app = FastAPI(title="SynapseMesh — Multi-Agent Knowledge Graph Service", version="1.1.0")
 coordinator = AgentMeshCoordinator()
 
 class GoalRequest(BaseModel):
-    goal: str
-    tenant_id: Optional[str] = "default"
+    goal: str = Field(min_length=1, max_length=1000)
+    tenant_id: str = "default"
 
 class CypherQueryRequest(BaseModel):
-    cypher: str
+    cypher: str = Field(min_length=1, max_length=10000)
 
 @app.get("/health")
 def health_check():
-    return {"status": "HEALTHY", "service": "SynapseMesh Neo4j Mesh Agent"}
+    try:
+        coordinator.graph_engine.verify_connectivity()
+        return {"status": "HEALTHY", "service": "SynapseMesh", "neo4j": "CONNECTED"}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Neo4j unavailable: {exc}") from exc
 
 @app.post("/v1/mesh/plan")
 def plan_goal(req: GoalRequest):
-    subtasks = coordinator.planner.decompose_goal(req.goal)
-    return {"goal": req.goal, "decomposed_steps": subtasks}
+    subtasks = coordinator.planner.decompose_goal(req.goal.strip())
+    return {"goal": req.goal.strip(), "decomposed_steps": subtasks}
 
 @app.post("/v1/mesh/execute")
 async def execute_goal(req: GoalRequest):
-    res = await coordinator.execute_goal_pipeline(req.goal)
-    return res
+    try:
+        return await coordinator.execute_goal_pipeline(req.goal.strip())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Graph persistence failed: {exc}") from exc
 
 @app.post("/v1/graph/cypher")
 def run_cypher(req: CypherQueryRequest):
-    return {
-        "query": req.cypher,
-        "nodes_matched": 3,
-        "relationships_traversed": 45,
-        "execution_time_ms": 2.15,
-        "status": "EXECUTED"
-    }
+    try:
+        return coordinator.graph_engine.run_read_query(req.cypher)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Neo4j query failed: {exc}") from exc
 
-# Static Dashboard UI Mount
 static_dir = os.path.join(os.path.dirname(__file__), "..", "static")
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
