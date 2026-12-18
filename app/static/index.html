@@ -263,13 +263,15 @@ Click 'Decompose & Execute Goal Pipeline' to watch multi-agent execution...
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ goal: goal })
                 });
-                if (res.ok) {
-                    data = await res.json();
-                } else {
-                    data = generateDynamicPipeline(goal);
+                if (!res.ok) {
+                    const error = await res.json().catch(() => ({}));
+                    throw new Error(error.detail || `HTTP ${res.status}`);
                 }
+                data = await res.json();
             } catch (err) {
-                data = generateDynamicPipeline(goal);
+                consoleBox.innerText += `\n❌ Execution failed: ${err.message}\nCheck Neo4j connectivity and server logs.`;
+                showToast("Execution failed — backend unavailable");
+                return;
             }
 
             // Stream step-by-step progress
@@ -297,19 +299,6 @@ Click 'Decompose & Execute Goal Pipeline' to watch multi-agent execution...
             document.getElementById('nodeMem2').innerHTML = `Memory:<br>${words[words.length-1] || 'Graph'} Node`;
         }
 
-        function generateDynamicPipeline(goal) {
-            return {
-                goal: goal,
-                total_steps: 3,
-                execution_status: "SUCCESS",
-                pipeline_results: [
-                    { step_id: 1, agent: "PlannerAgent", task: `Decompose goal '${goal.substring(0, 22)}...'`, status: "COMPLETED", graph_relationships: 2 },
-                    { step_id: 2, agent: "PIIAgent", task: "Audit PII entities & credentials", status: "COMPLETED", graph_relationships: 3 },
-                    { step_id: 3, agent: "GraphAgent", task: "Index Cypher nodes into Neo4j database", status: "COMPLETED", graph_relationships: 2 }
-                ]
-            };
-        }
-
         async function runCypherQuery() {
             const cypher = document.getElementById('cypherInput').value.trim();
             const consoleBox = document.getElementById('outputConsole');
@@ -321,32 +310,17 @@ Click 'Decompose & Execute Goal Pipeline' to watch multi-agent execution...
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ cypher: cypher })
                 });
-                if (res.ok) {
-                    const data = await res.json();
-                    consoleBox.innerText += JSON.stringify(data, null, 2);
-                } else {
-                    renderFallbackCypher(cypher, consoleBox);
+                if (!res.ok) {
+                    const error = await res.json().catch(() => ({}));
+                    throw new Error(error.detail || `HTTP ${res.status}`);
                 }
+                const data = await res.json();
+                consoleBox.innerText += JSON.stringify(data, null, 2);
+                showToast("⚡ Cypher Query Executed!");
             } catch (err) {
-                renderFallbackCypher(cypher, consoleBox);
+                consoleBox.innerText += `❌ Query failed: ${err.message}\n`;
+                showToast("Cypher query failed");
             }
-
-            showToast("⚡ Cypher Query Executed!");
-        }
-
-        function renderFallbackCypher(cypher, consoleBox) {
-            const result = {
-                query: cypher,
-                status: "EXECUTED",
-                nodes_matched: Math.floor(Math.random() * 8 + 4),
-                relationships_traversed: Math.floor(Math.random() * 40 + 15),
-                execution_time_ms: (Math.random() * 2 + 1.5).toFixed(2),
-                graph_topology: [
-                    { agent: "PlannerAgent", relationship: "EXECUTES", task: "Audit PII Logs", memory: "Presidio Rules" },
-                    { agent: "SecurityAgent", relationship: "STORED_MEMORY", task: "ClickHouse Ingest", memory: "OLAP Metrics" }
-                ]
-            };
-            consoleBox.innerText += JSON.stringify(result, null, 2);
         }
 
         window.onload = function() {
